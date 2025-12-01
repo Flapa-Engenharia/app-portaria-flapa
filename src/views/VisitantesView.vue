@@ -13,6 +13,28 @@
         </div>
       </div>
 
+      <!-- 🏢 FILTRO DE INSTALAÇÃO (NOVO!) -->
+      <div class="filtro-instalacao">
+        <button
+          :class="['filtro-btn', { active: filtroInstalacao === '' }]"
+          @click="filtroInstalacao = ''"
+        >
+          🏭 Todas as Portarias
+        </button>
+        <button
+          :class="['filtro-btn administrativo', { active: filtroInstalacao === 'Administrativo' }]"
+          @click="filtroInstalacao = 'Administrativo'"
+        >
+          🏢 Administrativo
+        </button>
+        <button
+          :class="['filtro-btn manutencao', { active: filtroInstalacao === 'Manutenção' }]"
+          @click="filtroInstalacao = 'Manutenção'"
+        >
+          🔧 Manutenção
+        </button>
+      </div>
+
       <!-- Stats -->
       <div class="stats">
         <div class="stat-card presentes">
@@ -90,7 +112,6 @@
       <!-- Lista -->
       <div v-else class="visitantes-grid">
         <div v-for="visitante in visitantesFiltrados" :key="visitante.id" class="visitante-card">
-          <!-- Status Visual -->
           <div :class="['status-indicator', getStatusClass(visitante)]"></div>
 
           <div class="card-header">
@@ -98,6 +119,10 @@
               {{ getInitials(visitante.nome) }}
             </div>
             <div class="header-info">
+              <!-- 🏢 BADGE DE INSTALAÇÃO (NOVO!) -->
+              <span v-if="visitante.instalacao" :class="['instalacao-badge', visitante.instalacao.toLowerCase()]">
+                {{ visitante.instalacao === 'Administrativo' ? '🏢 ADM' : '🔧 MAN' }}
+              </span>
               <span :class="['badge', visitante.tipo?.toLowerCase()]">
                 {{ visitante.tipo }}
               </span>
@@ -125,65 +150,53 @@
               <span>{{ visitante.responsavel?.nome || '-' }}</span>
             </div>
 
-            <!-- AGENDAMENTO -->
             <div v-if="visitante.agendamento && !visitante.entrada" class="info-row highlight">
               <span class="label">📅 Agendado:</span>
               <span>{{ formatDataHora(visitante.agendamento) }}</span>
             </div>
 
-            <!-- ENTRADA -->
             <div v-if="visitante.entrada" class="info-row success">
               <span class="label">✅ Entrada:</span>
               <span>{{ formatDataHora(visitante.entrada) }}</span>
             </div>
 
-            <!-- SAÍDA -->
             <div v-if="visitante.saida" class="info-row">
               <span class="label">🚪 Saída:</span>
               <span>{{ formatDataHora(visitante.saida) }}</span>
             </div>
 
-            <!-- TEMPO DE PERMANÊNCIA -->
             <div v-if="visitante.entrada" class="info-row tempo">
               <span class="label">⏱️ Tempo:</span>
               <span class="tempo-destaque">{{ calcularTempo(visitante.entrada, visitante.saida) }}</span>
             </div>
 
-            <!-- VEÍCULO -->
             <div v-if="visitante.tipo_veiculo || visitante.placa_veiculo" class="info-row">
               <span class="label">🚗 Veículo:</span>
               <span>{{ formatVeiculo(visitante) }}</span>
             </div>
 
-            <!-- OBSERVAÇÃO -->
             <div v-if="visitante.observacao" class="observacao">
               <strong>💬 Obs:</strong> {{ visitante.observacao }}
             </div>
           </div>
 
-          <!-- AÇÕES -->
           <div class="card-actions">
-            <!-- Botão REGISTRAR ENTRADA -->
             <button
               v-if="!visitante.entrada"
               @click="registrarEntrada(visitante.id)"
               class="btn-action entrada"
-              title="Registrar entrada do visitante"
             >
               ⬇️ Registrar Entrada
             </button>
 
-            <!-- Botão REGISTRAR SAÍDA -->
             <button
               v-if="visitante.entrada && !visitante.saida"
               @click="registrarSaida(visitante.id)"
               class="btn-action saida"
-              title="Registrar saída do visitante"
             >
               ⬆️ Registrar Saída
             </button>
 
-            <!-- Info de finalizado -->
             <div v-if="visitante.saida" class="finalizado-badge">
               ✅ Visita Finalizada
             </div>
@@ -205,6 +218,37 @@
           </div>
 
           <form @submit.prevent="salvarVisitante" class="modal-form">
+            <!-- 🏢 INSTALAÇÃO (NOVO!) -->
+            <div class="form-group-destaque">
+              <label>🏢 Portaria de Entrada *</label>
+              <div class="instalacao-options">
+                <label class="radio-card">
+                  <input
+                    type="radio"
+                    v-model="formData.instalacao"
+                    value="Administrativo"
+                    required
+                  />
+                  <div class="radio-content">
+                    <span class="radio-icon">🏢</span>
+                    <span class="radio-text">Administrativo</span>
+                  </div>
+                </label>
+                <label class="radio-card">
+                  <input
+                    type="radio"
+                    v-model="formData.instalacao"
+                    value="Manutenção"
+                    required
+                  />
+                  <div class="radio-content">
+                    <span class="radio-icon">🔧</span>
+                    <span class="radio-text">Manutenção</span>
+                  </div>
+                </label>
+              </div>
+            </div>
+
             <div class="form-group">
               <label>Tipo *</label>
               <select v-model="formData.tipo" required class="form-input">
@@ -238,17 +282,57 @@
               <input v-model="formData.empresa" type="text" class="form-input" />
             </div>
 
-            <!-- 📸 COMPONENTE REUTILIZÁVEL -->
-            <ColaboradorSearchField
-              v-model="formData.responsavel_id"
-              label="Responsável pela Visita"
-              :show-preview="false"
-              :show-empresa="false"
-              :show-filial="false"
-              :show-matricula="false"
-              :show-situacao="false"
-              @change="onResponsavelChange"
-            />
+            <!-- CAMPO DE BUSCA DE RESPONSÁVEL -->
+            <div class="form-group">
+              <label>Responsável pela Visita</label>
+              <div class="responsavel-search">
+                <input
+                  v-model="searchResponsavel"
+                  type="text"
+                  placeholder="Digite para buscar colaborador..."
+                  class="form-input"
+                  @input="buscarResponsaveis"
+                  @focus="showDropdownResponsavel = true"
+                  :disabled="!!responsavelSelecionado"
+                />
+                
+                <!-- Dropdown de resultados -->
+                <div v-if="showDropdownResponsavel && responsaveisEncontrados.length > 0" class="responsavel-dropdown">
+                  <div
+                    v-for="resp in responsaveisEncontrados"
+                    :key="resp.id"
+                    class="responsavel-item"
+                    @click="selecionarResponsavel(resp)"
+                  >
+                    <div class="responsavel-avatar">
+                      {{ getInitials(resp.nome) }}
+                    </div>
+                    <div class="responsavel-info">
+                      <strong>{{ resp.nome }}</strong>
+                      <small>{{ resp.departamento || resp.setor || 'Sem departamento' }}</small>
+                    </div>
+                  </div>
+                </div>
+                
+                <div v-if="showDropdownResponsavel && searchResponsavel.length >= 2 && responsaveisEncontrados.length === 0" class="responsavel-dropdown">
+                  <div class="responsavel-item-loading">❌ Nenhum colaborador encontrado</div>
+                </div>
+                
+                <!-- Responsável selecionado -->
+                <div v-if="responsavelSelecionado" class="responsavel-selecionado">
+                  <div class="responsavel-selecionado-info">
+                    <div class="responsavel-avatar-selected">
+                      {{ getInitials(responsavelSelecionado.nome) }}
+                    </div>
+                    <div>
+                      <div class="responsavel-nome">{{ responsavelSelecionado.nome }}</div>
+                      <div class="responsavel-cargo">{{ responsavelSelecionado.departamento || 'Sem departamento' }}</div>
+                    </div>
+                  </div>
+                  <button type="button" @click="removerResponsavel" class="btn-remove-resp">✕</button>
+                </div>
+              </div>
+            </div>
 
             <div class="form-row">
               <div class="form-group">
@@ -330,7 +414,6 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { supabase } from '@/config/supabase'
 import AppLayout from '@/components/layout/AppLayout.vue'
-import ColaboradorSearchField from '@/components/ColaboradorSearchField.vue'
 import RelatorioVisitantesModal from '@/components/modals/RelatorioVisitantesModal.vue'
 import { useToast } from 'vue-toastification'
 
@@ -341,11 +424,18 @@ const loading = ref(true)
 const salvando = ref(false)
 const searchTerm = ref('')
 const filtroTipo = ref('')
+const filtroInstalacao = ref('') // 🏢 NOVO!
 const abaAtiva = ref('agendados')
 const showModalNovo = ref(false)
 const showModalRelatorio = ref(false)
 
-// ✅ VARIÁVEIS PARA REALTIME E POLLING
+// Variáveis para busca de responsável
+const searchResponsavel = ref('')
+const colaboradoresDisponiveis = ref([]) // ✅ NOVA: Lista completa
+const responsavelSelecionado = ref(null)
+const showDropdownResponsavel = ref(false)
+
+// Variáveis para realtime e polling
 let realtimeChannel = null
 let pollingInterval = null
 
@@ -355,6 +445,7 @@ const formData = ref({
   cpf: '',
   empresa: '',
   responsavel_id: null,
+  instalacao: '', // 🏢 NOVO!
   entrada: new Date().toISOString().slice(0, 16),
   necessidade_desembarque: false,
   observacao: '',
@@ -366,12 +457,23 @@ const formData = ref({
 const hoje = new Date()
 hoje.setHours(0, 0, 0, 0)
 
+// 🏢 COMPUTED COM FILTRO DE INSTALAÇÃO
+const visitantesFiltradosInstalacao = computed(() => {
+  let result = visitantes.value
+  
+  if (filtroInstalacao.value) {
+    result = result.filter(v => v.instalacao === filtroInstalacao.value)
+  }
+  
+  return result
+})
+
 const visitantesPresentes = computed(() => {
-  return visitantes.value.filter(v => v.entrada && !v.saida).length
+  return visitantesFiltradosInstalacao.value.filter(v => v.entrada && !v.saida).length
 })
 
 const visitantesAgendados = computed(() => {
-  return visitantes.value.filter(v => {
+  return visitantesFiltradosInstalacao.value.filter(v => {
     if (!v.agendamento || v.entrada) return false
     const agendamento = new Date(v.agendamento)
     agendamento.setHours(0, 0, 0, 0)
@@ -380,7 +482,7 @@ const visitantesAgendados = computed(() => {
 })
 
 const totalHoje = computed(() => {
-  return visitantes.value.filter(v => {
+  return visitantesFiltradosInstalacao.value.filter(v => {
     if (!v.entrada) return false
     const entrada = new Date(v.entrada)
     entrada.setHours(0, 0, 0, 0)
@@ -389,15 +491,15 @@ const totalHoje = computed(() => {
 })
 
 const visitantesAgendadosFiltrados = computed(() => {
-  return visitantes.value.filter(v => v.agendamento && !v.entrada)
+  return visitantesFiltradosInstalacao.value.filter(v => v.agendamento && !v.entrada)
 })
 
 const visitantesPresentesFiltrados = computed(() => {
-  return visitantes.value.filter(v => v.entrada && !v.saida)
+  return visitantesFiltradosInstalacao.value.filter(v => v.entrada && !v.saida)
 })
 
 const visitantesHojeFiltrados = computed(() => {
-  return visitantes.value.filter(v => {
+  return visitantesFiltradosInstalacao.value.filter(v => {
     if (!v.entrada) return false
     const entrada = new Date(v.entrada)
     entrada.setHours(0, 0, 0, 0)
@@ -415,7 +517,7 @@ const visitantesFiltrados = computed(() => {
   } else if (abaAtiva.value === 'hoje') {
     result = visitantesHojeFiltrados.value
   } else {
-    result = [...visitantes.value]
+    result = [...visitantesFiltradosInstalacao.value]
   }
 
   if (searchTerm.value) {
@@ -451,6 +553,9 @@ const getStatusText = (visitante) => {
 }
 
 const getEmptyMessage = () => {
+  if (filtroInstalacao.value) {
+    return `Nenhum visitante para ${filtroInstalacao.value}`
+  }
   if (abaAtiva.value === 'agendados') return 'Nenhum visitante agendado'
   if (abaAtiva.value === 'presentes') return 'Nenhum visitante presente'
   if (abaAtiva.value === 'hoje') return 'Nenhuma visita hoje'
@@ -538,6 +643,48 @@ const calcularTempo = (entradaStr, saidaStr) => {
   return horas > 0 ? `${horas}h ${minutos}min` : `${minutos}min`
 }
 
+// ✅ FILTRO LOCAL (igual à tela de Portaria que funciona)
+const responsaveisEncontrados = computed(() => {
+  if (!searchResponsavel.value || searchResponsavel.value.length < 2) {
+    return []
+  }
+  
+  const query = searchResponsavel.value.toLowerCase()
+  
+  return colaboradoresDisponiveis.value
+    .filter(c =>
+      c.nome?.toLowerCase().includes(query) ||
+      c.matricula?.toLowerCase().includes(query)
+    )
+    .slice(0, 10)
+})
+
+// ✅ BUSCAR RESPONSÁVEIS (apenas mostra dropdown)
+const buscarResponsaveis = () => {
+  if (searchResponsavel.value.length >= 2) {
+    showDropdownResponsavel.value = true
+  } else {
+    showDropdownResponsavel.value = false
+  }
+}
+
+const selecionarResponsavel = (resp) => {
+  responsavelSelecionado.value = resp
+  formData.value.responsavel_id = resp.id
+  searchResponsavel.value = ''
+  showDropdownResponsavel.value = false
+  
+  console.log('✅ Responsável selecionado:', resp.nome)
+}
+
+const removerResponsavel = () => {
+  responsavelSelecionado.value = null
+  formData.value.responsavel_id = null
+  searchResponsavel.value = ''
+  
+  console.log('🗑️ Responsável removido')
+}
+
 const loadVisitantes = async () => {
   loading.value = true
   try {
@@ -553,6 +700,25 @@ const loadVisitantes = async () => {
     toast.error('Erro ao carregar visitantes')
   } finally {
     loading.value = false
+  }
+}
+
+// ✅ CARREGAR COLABORADORES (igual à tela de Portaria)
+const fetchColaboradores = async () => {
+  try {
+    const { data, error } = await supabase
+      .from('colaboradores')
+      .select('*')
+      .eq('filial', 'MATRIZ')
+      .eq('situacao', 'ATIVO')
+      .order('nome')
+
+    if (error) throw error
+    colaboradoresDisponiveis.value = data || []
+    console.log('✅ Colaboradores carregados:', data?.length)
+  } catch (error) {
+    console.error('❌ Erro ao carregar colaboradores:', error)
+    toast.error('Erro ao carregar colaboradores')
   }
 }
 
@@ -599,6 +765,12 @@ const registrarSaida = async (id) => {
 }
 
 const salvarVisitante = async () => {
+  // ✅ Validar instalação
+  if (!formData.value.instalacao) {
+    toast.warning('Selecione a portaria de entrada!')
+    return
+  }
+
   salvando.value = true
 
   try {
@@ -614,6 +786,7 @@ const salvarVisitante = async () => {
         cpf: formData.value.cpf,
         empresa: formData.value.empresa,
         responsavel_id: formData.value.responsavel_id,
+        instalacao: formData.value.instalacao, // 🏢 NOVO!
         entrada: timestampPostgres,
         necessidade_desembarque: formData.value.necessidade_desembarque,
         observacao: formData.value.observacao,
@@ -625,7 +798,7 @@ const salvarVisitante = async () => {
 
     if (error) throw error
 
-    toast.success('✅ Visitante registrado com sucesso!')
+    toast.success(`✅ Visitante registrado para ${formData.value.instalacao}!`)
     showModalNovo.value = false
     resetForm()
     await loadVisitantes()
@@ -644,6 +817,7 @@ const resetForm = () => {
     cpf: '',
     empresa: '',
     responsavel_id: null,
+    instalacao: '',
     entrada: new Date().toISOString().slice(0, 16),
     necessidade_desembarque: false,
     observacao: '',
@@ -651,23 +825,19 @@ const resetForm = () => {
     modelo_veiculo: '',
     placa_veiculo: ''
   }
+  responsavelSelecionado.value = null
+  searchResponsavel.value = ''
 }
 
-const onResponsavelChange = (colaborador) => {
-  console.log('Responsável selecionado:', colaborador)
-}
-
-// ✅ FUNÇÃO PARA INICIAR POLLING
 const startPolling = () => {
   console.log('🔄 Iniciando polling (atualização a cada 10s)...')
   
   pollingInterval = setInterval(() => {
     console.log('🔄 Recarregando visitantes (polling)...')
     loadVisitantes()
-  }, 10000) // 10 segundos
+  }, 10000)
 }
 
-// ✅ FUNÇÃO PARA PARAR POLLING
 const stopPolling = () => {
   if (pollingInterval) {
     clearInterval(pollingInterval)
@@ -676,7 +846,6 @@ const stopPolling = () => {
   }
 }
 
-// ✅ CONFIGURAR REALTIME (COM DEBUG E POLLING)
 const setupRealtime = () => {
   console.log('🔌 Conectando ao Realtime (Portaria - Visitantes)...')
   
@@ -692,7 +861,6 @@ const setupRealtime = () => {
       (payload) => {
         console.log('🔔 REALTIME FUNCIONOU! (Portaria)', payload)
         
-        // Parar polling se Realtime funcionar
         stopPolling()
         
         loadVisitantes()
@@ -722,27 +890,38 @@ const setupRealtime = () => {
       if (status === 'SUBSCRIBED') {
         console.log('✅ Realtime conectado (Portaria - Visitantes)')
         toast.success('🔔 Atualizações em tempo real ativadas!')
-        stopPolling() // ✅ Para polling se Realtime funcionar
+        stopPolling()
       } else if (status === 'CHANNEL_ERROR') {
         console.error('❌ Erro ao conectar Realtime')
         toast.error('Erro na conexão em tempo real. Usando atualização automática.')
-        startPolling() // ✅ Inicia polling se Realtime falhar
+        startPolling()
       }
     })
 }
 
+// Fechar dropdown ao clicar fora
+const handleClickOutside = (event) => {
+  if (!event.target.closest('.responsavel-search')) {
+    showDropdownResponsavel.value = false
+  }
+}
+
 onMounted(() => {
   loadVisitantes()
+  fetchColaboradores() // ✅ CARREGAR COLABORADORES NO INÍCIO
   setupRealtime()
   
-  // Backup: Se Realtime não conectar em 5s, usar Polling
   setTimeout(() => {
     if (!realtimeChannel || realtimeChannel.state !== 'joined') {
       console.warn('⚠️ Realtime não conectou. Usando Polling...')
       toast.warning('📡 Modo atualização automática ativado (10s)')
       startPolling()
     }
-  }, 5000) // 5 segundos
+  }, 5000)
+  
+  if (typeof window !== 'undefined') {
+    window.addEventListener('click', handleClickOutside)
+  }
 })
 
 onUnmounted(() => {
@@ -752,6 +931,10 @@ onUnmounted(() => {
     realtimeChannel = null
   }
   stopPolling()
+  
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('click', handleClickOutside)
+  }
 })
 </script>
 
@@ -766,7 +949,7 @@ onUnmounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 32px;
+  margin-bottom: 24px;
 }
 
 .header h1 {
@@ -798,6 +981,55 @@ onUnmounted(() => {
 .btn-export:hover {
   transform: translateY(-2px);
   box-shadow: 0 8px 20px rgba(243, 156, 18, 0.4);
+}
+
+/* 🏢 FILTRO DE INSTALAÇÃO (NOVO!) */
+.filtro-instalacao {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 24px;
+  background: white;
+  padding: 20px;
+  border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+}
+
+.filtro-btn {
+  flex: 1;
+  padding: 16px;
+  background: #ecf0f1;
+  border: 3px solid #ecf0f1;
+  border-radius: 12px;
+  cursor: pointer;
+  font-size: 16px;
+  font-weight: 600;
+  color: #2c3e50;
+  transition: all 0.3s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.filtro-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+.filtro-btn.active {
+  border-color: #667eea;
+  background: #667eea;
+  color: white;
+}
+
+.filtro-btn.administrativo.active {
+  border-color: #3498db;
+  background: #3498db;
+}
+
+.filtro-btn.manutencao.active {
+  border-color: #f39c12;
+  background: #f39c12;
 }
 
 .stats {
@@ -1007,6 +1239,24 @@ onUnmounted(() => {
   flex-direction: column;
   gap: 8px;
   align-items: flex-end;
+}
+
+/* 🏢 BADGE DE INSTALAÇÃO (NOVO!) */
+.instalacao-badge {
+  padding: 6px 12px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 700;
+  color: white;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+}
+
+.instalacao-badge.administrativo {
+  background: #3498db;
+}
+
+.instalacao-badge.manutenção {
+  background: #e67e22;
 }
 
 .badge {
@@ -1284,6 +1534,65 @@ onUnmounted(() => {
   gap: 20px;
 }
 
+/* 🏢 FORM INSTALAÇÃO (NOVO!) */
+.form-group-destaque {
+  margin-bottom: 8px;
+  padding: 24px;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border-radius: 12px;
+  color: white;
+}
+
+.form-group-destaque label {
+  display: block;
+  font-size: 18px;
+  font-weight: 700;
+  margin-bottom: 16px;
+  color: white;
+}
+
+.instalacao-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.radio-card {
+  cursor: pointer;
+}
+
+.radio-card input[type="radio"] {
+  display: none;
+}
+
+.radio-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 20px;
+  background: white;
+  border-radius: 12px;
+  border: 3px solid white;
+  transition: all 0.3s;
+}
+
+.radio-card input[type="radio"]:checked + .radio-content {
+  border-color: #27ae60;
+  background: #d4edda;
+  transform: scale(1.05);
+}
+
+.radio-icon {
+  font-size: 48px;
+}
+
+.radio-text {
+  font-size: 16px;
+  font-weight: 600;
+  color: #2c3e50;
+}
+
 .form-section {
   margin-top: 8px;
   padding: 20px;
@@ -1332,9 +1641,151 @@ onUnmounted(() => {
   border-color: #f39c12;
 }
 
+.form-input:disabled {
+  background: #f8f9fa;
+  cursor: not-allowed;
+}
+
 textarea.form-input {
   resize: vertical;
   min-height: 80px;
+}
+
+/* ESTILOS DO CAMPO DE BUSCA DE RESPONSÁVEL */
+.responsavel-search {
+  position: relative;
+}
+
+.responsavel-dropdown {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  background: white;
+  border: 2px solid #ecf0f1;
+  border-top: none;
+  border-radius: 0 0 8px 8px;
+  max-height: 250px;
+  overflow-y: auto;
+  z-index: 1000;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  margin-top: -2px;
+}
+
+.responsavel-item {
+  padding: 12px;
+  cursor: pointer;
+  border-bottom: 1px solid #ecf0f1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  transition: background-color 0.2s;
+}
+
+.responsavel-item:hover {
+  background: #f8f9fa;
+}
+
+.responsavel-item:last-child {
+  border-bottom: none;
+}
+
+.responsavel-item-loading {
+  padding: 12px;
+  text-align: center;
+  color: #7f8c8d;
+}
+
+.responsavel-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #f39c12 0%, #e67e22 100%);
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.responsavel-info {
+  flex: 1;
+}
+
+.responsavel-info strong {
+  display: block;
+  color: #2c3e50;
+  font-size: 14px;
+}
+
+.responsavel-info small {
+  color: #7f8c8d;
+  font-size: 12px;
+}
+
+.responsavel-selecionado {
+  margin-top: 12px;
+  padding: 12px;
+  background: #f0f7ff;
+  border: 2px solid #667eea;
+  border-radius: 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.responsavel-selecionado-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+}
+
+.responsavel-avatar-selected {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.responsavel-nome {
+  font-weight: 600;
+  color: #2c3e50;
+  font-size: 14px;
+}
+
+.responsavel-cargo {
+  font-size: 12px;
+  color: #7f8c8d;
+}
+
+.btn-remove-resp {
+  background: #e74c3c;
+  color: white;
+  border: none;
+  border-radius: 50%;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 16px;
+  transition: all 0.2s;
+  flex-shrink: 0;
+}
+
+.btn-remove-resp:hover {
+  background: #c0392b;
+  transform: scale(1.1);
 }
 
 .modal-footer {
@@ -1367,6 +1818,10 @@ textarea.form-input {
     width: 100%;
   }
 
+  .filtro-instalacao {
+    flex-direction: column;
+  }
+
   .stats {
     grid-template-columns: 1fr;
   }
@@ -1390,6 +1845,10 @@ textarea.form-input {
   }
 
   .form-row {
+    grid-template-columns: 1fr;
+  }
+
+  .instalacao-options {
     grid-template-columns: 1fr;
   }
 

@@ -305,6 +305,8 @@ const fetchColaboradores = async () => {
     const { data, error } = await supabase
       .from('colaboradores')
       .select('id, nome, matricula, departamento, funcao')
+      .eq('filial','MATRIZ')
+      .eq('situacao', 'ATIVO')
       .order('nome')
 
     if (error) throw error

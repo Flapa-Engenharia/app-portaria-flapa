@@ -15,6 +15,9 @@
             <p>Pessoas Presentes</p>
           </div>
         </div>
+        
+
+        
 
         <div class="stat-card registros">
           <div class="stat-icon">📊</div>

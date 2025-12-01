@@ -1,7 +1,7 @@
 <template>
   <div class="colaborador-search-field">
     <!-- 📸 PREVIEW DO COLABORADOR SELECIONADO -->
-    <div v-if="modelValue && colaboradorSelecionado" class="colaborador-preview">
+    <div v-if="modelValue && colaboradorSelecionado && showPreview" class="colaborador-preview">
       <div class="foto-container">
         <template v-if="colaboradorSelecionado.foto_url">
           <img
@@ -39,6 +39,15 @@
           <span :class="['status-badge-small', colaboradorSelecionado.situacao?.toLowerCase()]">
             {{ colaboradorSelecionado.situacao || 'Ativo' }}
           </span>
+        </div>
+        <!-- ✅ MOSTRAR VEÍCULOS NO PREVIEW -->
+        <div v-if="loadVehicles && colaboradorSelecionado.veiculos && colaboradorSelecionado.veiculos.length > 0" class="info-row">
+          <span class="info-label">🚗 Veículos:</span>
+          <div class="vehicle-list">
+            <span v-for="veiculo in colaboradorSelecionado.veiculos" :key="veiculo.id" class="vehicle-tag">
+              {{ veiculo.placa }} - {{ veiculo.tipo }} {{ veiculo.modelo }}
+            </span>
+          </div>
         </div>
       </div>
     </div>
@@ -81,6 +90,13 @@
             <div class="dropdown-info">
               <strong>{{ colab.nome }}</strong>
               <small>{{ colab.departamento }}</small>
+              
+              <!-- ✅ MOSTRAR VEÍCULOS NO DROPDOWN (SE loadVehicles = true) -->
+              <div v-if="loadVehicles && colab.veiculos && colab.veiculos.length > 0" class="vehicle-tags">
+                <span v-for="veiculo in colab.veiculos" :key="veiculo.id" class="vehicle-tag-mini">
+                  🚗 {{ veiculo.placa }}
+                </span>
+              </div>
             </div>
           </div>
         </div>
@@ -154,6 +170,11 @@ const props = defineProps({
   filter: {
     type: Function,
     default: null
+  },
+  // ✅ NOVA PROP: Controla se carrega veículos
+  loadVehicles: {
+    type: Boolean,
+    default: false
   }
 })
 
@@ -166,15 +187,53 @@ const showDropdown = ref(false)
 const colaboradores = ref([])
 const colaboradorSelecionado = ref(null)
 
+// ✅ FUNÇÃO PARA NORMALIZAR TEXTO (remove hífen, acentos, etc)
+const normalizeText = (text) => {
+  if (!text) return ''
+  return text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '') // Remove acentos
+    .replace(/[^a-z0-9]/g, '') // Remove caracteres especiais (hífen, espaço, etc)
+}
+
 // Computed
 const filteredColaboradores = computed(() => {
   if (!searchQuery.value) return colaboradores.value.slice(0, 10)
   
   const query = searchQuery.value.toLowerCase()
-  let filtered = colaboradores.value.filter(c =>
-    c.nome?.toLowerCase().includes(query) ||
-    c.matricula?.toLowerCase().includes(query)
-  )
+  
+  let filtered = colaboradores.value.filter(c => {
+    // Buscar no nome
+    const nomeMatch = c.nome?.toLowerCase().includes(query)
+    
+    // Buscar na matrícula
+    const matriculaMatch = c.matricula?.toLowerCase().includes(query)
+    
+    // Buscar no departamento
+    const departamentoMatch = c.departamento?.toLowerCase().includes(query)
+    
+    // ✅ SE loadVehicles = true, busca também por placa e modelo
+    if (props.loadVehicles) {
+      const term = normalizeText(query)
+      
+      const placaMatch = c.veiculos?.some(veiculo => 
+        normalizeText(veiculo.placa).includes(term)
+      )
+      
+      const modeloMatch = c.veiculos?.some(veiculo => 
+        normalizeText(veiculo.modelo).includes(term)
+      )
+      
+      const marcaMatch = c.veiculos?.some(veiculo => 
+        normalizeText(veiculo.marca).includes(term)
+      )
+      
+      return nomeMatch || matriculaMatch || departamentoMatch || placaMatch || modeloMatch || marcaMatch
+    }
+    
+    return nomeMatch || matriculaMatch || departamentoMatch
+  })
   
   // Aplicar filtro customizado se fornecido
   if (props.filter) {
@@ -192,17 +251,40 @@ const getInitials = (name) => {
   return (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase()
 }
 
+// ✅ ATUALIZADO: Carregar colaboradores COM OU SEM VEÍCULOS
 const fetchColaboradores = async () => {
   try {
+    // ✅ Se loadVehicles = true, busca os veículos junto
+    const selectFields = props.loadVehicles 
+      ? `
+          *,
+          veiculos:veiculos_colaboradores(
+            id,
+            tipo,
+            modelo,
+            cor,
+            placa,
+            marca
+          )
+        `
+      : '*'
+    
     const { data, error } = await supabase
       .from('colaboradores')
-      .select('*')
+      .select(selectFields)
       .eq('filial', 'MATRIZ')
-      .eq('situacao', 'ATIVO')  // ✅ OPCIONAL: Apenas ativos
+      .eq('situacao', 'Ativo')
       .order('nome')
 
     if (error) throw error
     colaboradores.value = data || []
+    
+    if (props.loadVehicles) {
+      console.log('✅ Colaboradores carregados (com veículos):', data?.length)
+      console.log('🚗 Com veículos:', data?.filter(c => c.veiculos?.length > 0).length)
+    } else {
+      console.log('✅ Colaboradores carregados (sem veículos):', data?.length)
+    }
   } catch (error) {
     console.error('Erro ao carregar colaboradores:', error)
   }
@@ -215,9 +297,24 @@ const loadColaboradorSelecionado = async () => {
   }
 
   try {
+    // ✅ Se loadVehicles = true, busca os veículos junto
+    const selectFields = props.loadVehicles 
+      ? `
+          *,
+          veiculos:veiculos_colaboradores(
+            id,
+            tipo,
+            modelo,
+            cor,
+            placa,
+            marca
+          )
+        `
+      : '*'
+    
     const { data, error } = await supabase
       .from('colaboradores')
-      .select('*')
+      .select(selectFields)
       .eq('id', props.modelValue)
       .single()
 
@@ -357,6 +454,21 @@ if (typeof window !== 'undefined') {
   font-weight: 500;
 }
 
+.vehicle-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.vehicle-tag {
+  font-size: 12px;
+  padding: 4px 8px;
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 8px;
+  display: inline-block;
+  font-weight: 500;
+}
+
 .status-badge-small {
   padding: 4px 12px;
   border-radius: 12px;
@@ -478,6 +590,23 @@ if (typeof window !== 'undefined') {
 .dropdown-info small {
   color: #7f8c8d;
   font-size: 12px;
+}
+
+/* ✅ TAGS DE VEÍCULOS NO DROPDOWN */
+.vehicle-tags {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.vehicle-tag-mini {
+  font-size: 10px;
+  padding: 2px 6px;
+  background: #e8f5e9;
+  color: #2e7d32;
+  border-radius: 8px;
+  font-weight: 500;
 }
 
 /* ITEM SELECIONADO (versão compacta) */

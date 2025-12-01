@@ -1,4 +1,4 @@
-<template>
+=<template>
   <AppLayout>
     <div class="relatorio-view">
       <div class="header">
@@ -68,6 +68,11 @@
             <div v-if="relatorio.porteiro_anterior_id" class="info-row">
               <strong>🔄 Recebeu de:</strong>
               <span>{{ getPorteiroNome(relatorio.porteiro_anterior_id) }}</span>
+            </div>
+
+            <div v-if="relatorio.porteiro_proximo_id" class="info-row">
+              <strong>👉 Passou para:</strong>
+              <span>{{ getPorteiroNome(relatorio.porteiro_proximo_id) }}</span>
             </div>
           </div>
 
@@ -150,7 +155,16 @@
               </select>
             </div>
 
-         
+            <!-- Ocorrências -->
+            <div class="form-group">
+              <label>📝 Ocorrências</label>
+              <textarea
+                v-model="formData.ocorrencias"
+                rows="6"
+                placeholder="Descreva as ocorrências durante o plantão..."
+                class="form-input"
+              ></textarea>
+            </div>
 
             <!-- Passagem de Plantão -->
             <div class="form-group">
@@ -159,17 +173,6 @@
                 v-model="formData.passagem_plantao"
                 rows="4"
                 placeholder="Informações importantes para o próximo plantão..."
-                class="form-input"
-              ></textarea>
-            </div>
-
-               <!-- Ocorrências -->
-            <div class="form-group">
-              <label>📝 Ocorrências</label>
-              <textarea
-                v-model="formData.ocorrencias"
-                rows="6"
-                placeholder="Descreva as ocorrências durante o plantão..."
                 class="form-input"
               ></textarea>
             </div>
@@ -195,30 +198,82 @@
               </div>
             </div>
 
-            <!-- Assinatura Digital -->
+            <!-- Próximo Porteiro (opcional) -->
+            <div class="form-group" v-if="formData.fim_data && formData.fim_hora">
+              <label>👉 Passará Plantão para (Opcional)</label>
+              <select v-model="formData.porteiro_proximo_id" class="form-input">
+                <option value="">Nenhum</option>
+                <option
+                  v-for="porteiro in porteiros"
+                  :key="porteiro.id"
+                  :value="porteiro.id"
+                >
+                  {{ porteiro.colaborador?.nome || 'Porteiro' }}
+                </option>
+              </select>
+              <small>Selecione o próximo porteiro para solicitar sua assinatura</small>
+            </div>
+
+            <!-- ✍️ ASSINATURA DO PORTEIRO ATUAL (OBRIGATÓRIA) -->
             <div class="form-group">
-              <label>✍️ Assinatura Digital *</label>
+              <label class="assinatura-label">
+                ✍️ Assinatura do Porteiro Atual *
+              </label>
+              <div class="assinatura-info">
+                <small>{{ getPorteiroNome(authStore.user?.id) || 'Você' }} - Porteiro responsável pelo plantão</small>
+              </div>
               <div class="assinatura-container">
                 <canvas
-                  ref="canvasAssinatura"
+                  ref="canvasAssinaturaAtual"
                   class="canvas-assinatura"
-                  @mousedown="startDrawing"
-                  @mousemove="draw"
+                  @mousedown="(e) => startDrawing(e, 'atual')"
+                  @mousemove="(e) => draw(e, 'atual')"
                   @mouseup="stopDrawing"
                   @mouseleave="stopDrawing"
-                  @touchstart="startDrawingTouch"
-                  @touchmove="drawTouch"
+                  @touchstart="(e) => startDrawingTouch(e, 'atual')"
+                  @touchmove="(e) => drawTouch(e, 'atual')"
                   @touchend="stopDrawing"
                 ></canvas>
                 <button
                   type="button"
-                  @click="limparAssinatura"
+                  @click="limparAssinatura('atual')"
                   class="btn-limpar-assinatura"
                 >
-                  🗑️ Limpar Assinatura
+                  🗑️ Limpar
                 </button>
               </div>
-              <small>Assine dentro da caixa acima</small>
+              <small class="help-text">Assine dentro da caixa acima</small>
+            </div>
+
+            <!-- ✍️ ASSINATURA DO PRÓXIMO PORTEIRO (CONDICIONAL) -->
+            <div class="form-group" v-if="formData.porteiro_proximo_id">
+              <label class="assinatura-label">
+                ✍️ Assinatura do Próximo Porteiro *
+              </label>
+              <div class="assinatura-info">
+                <small>{{ getPorteiroNome(formData.porteiro_proximo_id) }} - Está recebendo o plantão</small>
+              </div>
+              <div class="assinatura-container">
+                <canvas
+                  ref="canvasAssinaturaProximo"
+                  class="canvas-assinatura canvas-proximo"
+                  @mousedown="(e) => startDrawing(e, 'proximo')"
+                  @mousemove="(e) => draw(e, 'proximo')"
+                  @mouseup="stopDrawing"
+                  @mouseleave="stopDrawing"
+                  @touchstart="(e) => startDrawingTouch(e, 'proximo')"
+                  @touchmove="(e) => drawTouch(e, 'proximo')"
+                  @touchend="stopDrawing"
+                ></canvas>
+                <button
+                  type="button"
+                  @click="limparAssinatura('proximo')"
+                  class="btn-limpar-assinatura"
+                >
+                  🗑️ Limpar
+                </button>
+              </div>
+              <small class="help-text">O próximo porteiro deve assinar aqui para confirmar o recebimento</small>
             </div>
 
             <div class="modal-actions">
@@ -276,6 +331,10 @@
                 <span class="label">Recebeu de:</span>
                 <span class="value">{{ getPorteiroNome(relatorioDetalhes?.porteiro_anterior_id) }}</span>
               </div>
+              <div v-if="relatorioDetalhes?.porteiro_proximo_id" class="detalhe-row">
+                <span class="label">Passou para:</span>
+                <span class="value">{{ getPorteiroNome(relatorioDetalhes?.porteiro_proximo_id) }}</span>
+              </div>
             </div>
 
             <div v-if="relatorioDetalhes?.ocorrencias" class="detalhe-section">
@@ -288,13 +347,29 @@
               <p class="texto-completo">{{ relatorioDetalhes.passagem_plantao }}</p>
             </div>
 
-            <div v-if="relatorioDetalhes?.assinatura_base64" class="detalhe-section">
-              <h3>✍️ Assinatura</h3>
-              <img
-                :src="relatorioDetalhes.assinatura_base64"
-                alt="Assinatura"
-                class="assinatura-preview"
-              />
+            <!-- Assinaturas -->
+            <div class="detalhe-section">
+              <h3>✍️ Assinaturas</h3>
+              
+              <!-- Assinatura Porteiro Atual -->
+              <div v-if="relatorioDetalhes?.assinatura_base64" class="assinatura-item">
+                <p class="assinatura-titulo">Porteiro Atual: {{ getPorteiroNome(relatorioDetalhes?.porteiro_atual_id) }}</p>
+                <img
+                  :src="relatorioDetalhes.assinatura_base64"
+                  alt="Assinatura Porteiro Atual"
+                  class="assinatura-preview"
+                />
+              </div>
+
+              <!-- Assinatura Próximo Porteiro -->
+              <div v-if="relatorioDetalhes?.assinatura_proximo_base64" class="assinatura-item">
+                <p class="assinatura-titulo">Próximo Porteiro: {{ getPorteiroNome(relatorioDetalhes?.porteiro_proximo_id) }}</p>
+                <img
+                  :src="relatorioDetalhes.assinatura_proximo_base64"
+                  alt="Assinatura Próximo Porteiro"
+                  class="assinatura-preview"
+                />
+              </div>
             </div>
           </div>
 
@@ -310,7 +385,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, nextTick } from 'vue'
+import { ref, computed, onMounted, nextTick, watch } from 'vue'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import { supabase } from '@/config/supabase'
 import { useAuthStore } from '@/stores/auth'
@@ -331,9 +406,13 @@ const filterStatus = ref('')
 const filterInstalacao = ref('')
 const searchQuery = ref('')
 
-const canvasAssinatura = ref(null)
+// Refs para os dois canvas de assinatura
+const canvasAssinaturaAtual = ref(null)
+const canvasAssinaturaProximo = ref(null)
+
 let isDrawing = false
-let ctx = null
+let ctxAtual = null
+let ctxProximo = null
 
 const formData = ref({
   inicio_data: '',
@@ -342,9 +421,11 @@ const formData = ref({
   fim_hora: '',
   instalacao: '',
   porteiro_anterior_id: '',
+  porteiro_proximo_id: '',
   ocorrencias: '',
   passagem_plantao: '',
-  assinatura_base64: ''
+  assinatura_base64: '',
+  assinatura_proximo_base64: ''
 })
 
 const relatoriosFiltrados = computed(() => {
@@ -382,43 +463,64 @@ const formatDateTime = (dateStr) => {
 }
 
 const getPorteiroNome = (perfilId) => {
+  if (!perfilId) return 'Desconhecido'
   const porteiro = porteiros.value.find(p => p.id === perfilId)
   return porteiro?.colaborador?.nome || 'Desconhecido'
 }
 
-// 🎨 FUNÇÕES DE ASSINATURA DIGITAL
+// 🎨 FUNÇÕES DE ASSINATURA DIGITAL - ATUALIZADAS PARA DOIS CANVAS
+
 const initCanvas = () => {
   nextTick(() => {
-    if (!canvasAssinatura.value) return
+    // Inicializar canvas do porteiro atual
+    if (canvasAssinaturaAtual.value) {
+      const canvasAtual = canvasAssinaturaAtual.value
+      ctxAtual = canvasAtual.getContext('2d')
+      canvasAtual.width = canvasAtual.offsetWidth
+      canvasAtual.height = 200
+      ctxAtual.lineWidth = 2
+      ctxAtual.lineCap = 'round'
+      ctxAtual.strokeStyle = '#000'
+      ctxAtual.fillStyle = '#fff'
+      ctxAtual.fillRect(0, 0, canvasAtual.width, canvasAtual.height)
+    }
 
-    const canvas = canvasAssinatura.value
-    ctx = canvas.getContext('2d')
-
-    // Configurar tamanho
-    canvas.width = canvas.offsetWidth
-    canvas.height = 200
-
-    // Configurar estilo
-    ctx.lineWidth = 2
-    ctx.lineCap = 'round'
-    ctx.strokeStyle = '#000'
-
-    // Fundo branco
-    ctx.fillStyle = '#fff'
-    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    // Inicializar canvas do próximo porteiro (se existir)
+    if (canvasAssinaturaProximo.value) {
+      const canvasProximo = canvasAssinaturaProximo.value
+      ctxProximo = canvasProximo.getContext('2d')
+      canvasProximo.width = canvasProximo.offsetWidth
+      canvasProximo.height = 200
+      ctxProximo.lineWidth = 2
+      ctxProximo.lineCap = 'round'
+      ctxProximo.strokeStyle = '#000'
+      ctxProximo.fillStyle = '#fff'
+      ctxProximo.fillRect(0, 0, canvasProximo.width, canvasProximo.height)
+    }
   })
 }
 
-const startDrawing = (e) => {
+const startDrawing = (e, tipo) => {
   isDrawing = true
-  const rect = canvasAssinatura.value.getBoundingClientRect()
+  const canvas = tipo === 'atual' ? canvasAssinaturaAtual.value : canvasAssinaturaProximo.value
+  const ctx = tipo === 'atual' ? ctxAtual : ctxProximo
+  
+  if (!canvas || !ctx) return
+  
+  const rect = canvas.getBoundingClientRect()
   ctx.beginPath()
   ctx.moveTo(e.clientX - rect.left, e.clientY - rect.top)
 }
 
-const draw = (e) => {
+const draw = (e, tipo) => {
   if (!isDrawing) return
-  const rect = canvasAssinatura.value.getBoundingClientRect()
+  
+  const canvas = tipo === 'atual' ? canvasAssinaturaAtual.value : canvasAssinaturaProximo.value
+  const ctx = tipo === 'atual' ? ctxAtual : ctxProximo
+  
+  if (!canvas || !ctx) return
+  
+  const rect = canvas.getBoundingClientRect()
   ctx.lineTo(e.clientX - rect.left, e.clientY - rect.top)
   ctx.stroke()
 }
@@ -427,34 +529,50 @@ const stopDrawing = () => {
   isDrawing = false
 }
 
-const startDrawingTouch = (e) => {
+const startDrawingTouch = (e, tipo) => {
   e.preventDefault()
   isDrawing = true
-  const rect = canvasAssinatura.value.getBoundingClientRect()
+  
+  const canvas = tipo === 'atual' ? canvasAssinaturaAtual.value : canvasAssinaturaProximo.value
+  const ctx = tipo === 'atual' ? ctxAtual : ctxProximo
+  
+  if (!canvas || !ctx) return
+  
+  const rect = canvas.getBoundingClientRect()
   const touch = e.touches[0]
   ctx.beginPath()
   ctx.moveTo(touch.clientX - rect.left, touch.clientY - rect.top)
 }
 
-const drawTouch = (e) => {
+const drawTouch = (e, tipo) => {
   if (!isDrawing) return
   e.preventDefault()
-  const rect = canvasAssinatura.value.getBoundingClientRect()
+  
+  const canvas = tipo === 'atual' ? canvasAssinaturaAtual.value : canvasAssinaturaProximo.value
+  const ctx = tipo === 'atual' ? ctxAtual : ctxProximo
+  
+  if (!canvas || !ctx) return
+  
+  const rect = canvas.getBoundingClientRect()
   const touch = e.touches[0]
   ctx.lineTo(touch.clientX - rect.left, touch.clientY - rect.top)
   ctx.stroke()
 }
 
-const limparAssinatura = () => {
-  if (!ctx) return
-  const canvas = canvasAssinatura.value
+const limparAssinatura = (tipo) => {
+  const canvas = tipo === 'atual' ? canvasAssinaturaAtual.value : canvasAssinaturaProximo.value
+  const ctx = tipo === 'atual' ? ctxAtual : ctxProximo
+  
+  if (!canvas || !ctx) return
+  
   ctx.fillStyle = '#fff'
   ctx.fillRect(0, 0, canvas.width, canvas.height)
 }
 
-const getAssinaturaBase64 = () => {
-  if (!canvasAssinatura.value) return ''
-  return canvasAssinatura.value.toDataURL('image/png')
+const getAssinaturaBase64 = (tipo) => {
+  const canvas = tipo === 'atual' ? canvasAssinaturaAtual.value : canvasAssinaturaProximo.value
+  if (!canvas) return ''
+  return canvas.toDataURL('image/png')
 }
 
 // 📋 CRUD
@@ -480,7 +598,7 @@ const fetchPorteiros = async () => {
   try {
     const { data, error } = await supabase
       .from('perfis')
-      .select('id, colaborador:colaboradores(nome)')
+      .select('id, user_id, colaborador:colaboradores(nome)')
       .eq('tipo', 'porteiro')
 
     if (error) throw error
@@ -491,11 +609,21 @@ const fetchPorteiros = async () => {
 }
 
 const salvarRelatorio = async () => {
-  // Validar assinatura
-  const assinatura = getAssinaturaBase64()
-  if (!assinatura) {
-    alert('Por favor, assine o relatório!')
+  // ✅ Validar assinatura do porteiro atual (OBRIGATÓRIA)
+  const assinaturaAtual = getAssinaturaBase64('atual')
+  if (!assinaturaAtual) {
+    alert('Por favor, assine o relatório como porteiro atual!')
     return
+  }
+
+  // ✅ Validar assinatura do próximo porteiro (SE FOI SELECIONADO)
+  let assinaturaProximo = null
+  if (formData.value.porteiro_proximo_id) {
+    assinaturaProximo = getAssinaturaBase64('proximo')
+    if (!assinaturaProximo) {
+      alert('Por favor, solicite a assinatura do próximo porteiro!')
+      return
+    }
   }
 
   saving.value = true
@@ -522,9 +650,11 @@ const salvarRelatorio = async () => {
       instalacao: formData.value.instalacao,
       porteiro_atual_id: perfilData.id,
       porteiro_anterior_id: formData.value.porteiro_anterior_id || null,
+      porteiro_proximo_id: formData.value.porteiro_proximo_id || null,
       ocorrencias: formData.value.ocorrencias || null,
       passagem_plantao: formData.value.passagem_plantao || null,
-      assinatura_base64: assinatura,
+      assinatura_base64: assinaturaAtual,
+      assinatura_proximo_base64: assinaturaProximo,
       status: fimPlantao ? 'finalizado' : 'em_andamento',
       criado_por: authStore.userName
     }
@@ -573,18 +703,30 @@ const editarRelatorio = (relatorio) => {
 
   formData.value.instalacao = relatorio.instalacao
   formData.value.porteiro_anterior_id = relatorio.porteiro_anterior_id || ''
+  formData.value.porteiro_proximo_id = relatorio.porteiro_proximo_id || ''
   formData.value.ocorrencias = relatorio.ocorrencias || ''
   formData.value.passagem_plantao = relatorio.passagem_plantao || ''
 
   showModalNovoRelatorio.value = true
   nextTick(() => {
     initCanvas()
-    if (relatorio.assinatura_base64) {
-      const img = new Image()
-      img.onload = () => {
-        ctx.drawImage(img, 0, 0)
+    
+    // Carregar assinatura atual
+    if (relatorio.assinatura_base64 && ctxAtual) {
+      const imgAtual = new Image()
+      imgAtual.onload = () => {
+        ctxAtual.drawImage(imgAtual, 0, 0)
       }
-      img.src = relatorio.assinatura_base64
+      imgAtual.src = relatorio.assinatura_base64
+    }
+
+    // Carregar assinatura próximo
+    if (relatorio.assinatura_proximo_base64 && ctxProximo) {
+      const imgProximo = new Image()
+      imgProximo.onload = () => {
+        ctxProximo.drawImage(imgProximo, 0, 0)
+      }
+      imgProximo.src = relatorio.assinatura_proximo_base64
     }
   })
 }
@@ -604,13 +746,15 @@ const closeModal = () => {
     fim_hora: '',
     instalacao: '',
     porteiro_anterior_id: '',
+    porteiro_proximo_id: '',
     ocorrencias: '',
     passagem_plantao: '',
-    assinatura_base64: ''
+    assinatura_base64: '',
+    assinatura_proximo_base64: ''
   }
 }
 
-// 📄 GERAR PDF
+// 📄 GERAR PDF - ATUALIZADO COM DUAS ASSINATURAS
 const gerarPDF = (relatorio) => {
   const doc = new jsPDF()
 
@@ -640,11 +784,16 @@ const gerarPDF = (relatorio) => {
     y += 10
   }
 
-  doc.text(`Porteiro: ${getPorteiroNome(relatorio.porteiro_atual_id)}`, 20, y)
+  doc.text(`Porteiro Atual: ${getPorteiroNome(relatorio.porteiro_atual_id)}`, 20, y)
   y += 10
 
   if (relatorio.porteiro_anterior_id) {
     doc.text(`Recebeu de: ${getPorteiroNome(relatorio.porteiro_anterior_id)}`, 20, y)
+    y += 10
+  }
+
+  if (relatorio.porteiro_proximo_id) {
+    doc.text(`Passou para: ${getPorteiroNome(relatorio.porteiro_proximo_id)}`, 20, y)
     y += 10
   }
 
@@ -674,14 +823,29 @@ const gerarPDF = (relatorio) => {
     y += passagemLines.length * 7 + 5
   }
 
-  // Assinatura
-  if (relatorio.assinatura_base64) {
-    y += 10
-    doc.setFont('helvetica', 'bold')
-    doc.text('ASSINATURA:', 20, y)
-    y += 5
+  // Assinaturas
+  y += 10
+  doc.setFont('helvetica', 'bold')
+  doc.text('ASSINATURAS:', 20, y)
+  y += 5
 
+  // Assinatura Porteiro Atual
+  if (relatorio.assinatura_base64) {
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(10)
+    doc.text(`Porteiro Atual: ${getPorteiroNome(relatorio.porteiro_atual_id)}`, 20, y)
+    y += 5
     doc.addImage(relatorio.assinatura_base64, 'PNG', 20, y, 60, 20)
+    y += 25
+  }
+
+  // Assinatura Próximo Porteiro
+  if (relatorio.assinatura_proximo_base64) {
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(10)
+    doc.text(`Próximo Porteiro: ${getPorteiroNome(relatorio.porteiro_proximo_id)}`, 20, y)
+    y += 5
+    doc.addImage(relatorio.assinatura_proximo_base64, 'PNG', 20, y, 60, 20)
   }
 
   // Rodapé
@@ -704,11 +868,21 @@ onMounted(() => {
 })
 
 // Watch para inicializar canvas quando modal abrir
-import { watch } from 'vue'
 watch(showModalNovoRelatorio, (newVal) => {
   if (newVal) {
     nextTick(() => {
       initCanvas()
+    })
+  }
+})
+
+// Watch para reinicializar canvas do próximo quando selecionado
+watch(() => formData.value.porteiro_proximo_id, (newVal) => {
+  if (newVal) {
+    nextTick(() => {
+      if (canvasAssinaturaProximo.value && !ctxProximo) {
+        initCanvas()
+      }
     })
   }
 })
@@ -990,11 +1164,33 @@ watch(showModalNovoRelatorio, (newVal) => {
   font-size: 14px;
 }
 
+.assinatura-label {
+  font-size: 16px !important;
+  font-weight: 600 !important;
+  color: #667eea !important;
+}
+
+.assinatura-info {
+  background: #f8f9fa;
+  padding: 8px 12px;
+  border-radius: 6px;
+  margin-bottom: 12px;
+}
+
+.assinatura-info small {
+  color: #6c757d;
+  font-size: 13px;
+}
+
 .form-group small {
   display: block;
   margin-top: 6px;
   color: #7f8c8d;
   font-size: 12px;
+}
+
+.help-text {
+  font-style: italic;
 }
 
 .form-input {
@@ -1019,11 +1215,15 @@ watch(showModalNovoRelatorio, (newVal) => {
 .canvas-assinatura {
   width: 100%;
   height: 200px;
-  border: 2px solid #667eea;
+  border: 3px solid #667eea;
   border-radius: 8px;
   cursor: crosshair;
   background: white;
   touch-action: none;
+}
+
+.canvas-proximo {
+  border-color: #28a745;
 }
 
 .btn-limpar-assinatura {
@@ -1038,6 +1238,7 @@ watch(showModalNovoRelatorio, (newVal) => {
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
+  z-index: 10;
 }
 
 .btn-limpar-assinatura:hover {
@@ -1124,6 +1325,16 @@ watch(showModalNovoRelatorio, (newVal) => {
   color: #2c3e50;
   line-height: 1.6;
   white-space: pre-wrap;
+}
+
+.assinatura-item {
+  margin-bottom: 20px;
+}
+
+.assinatura-titulo {
+  font-weight: 600;
+  color: #2c3e50;
+  margin-bottom: 8px;
 }
 
 .assinatura-preview {

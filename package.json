@@ -15,10 +15,11 @@
   },
   "dependencies": {
     "@supabase/realtime-js": "^2.9.1",
-    "@supabase/supabase-js": "^2.43.4",
+    "@supabase/supabase-js": "^2.83.0",
     "date-fns": "^4.1.0",
     "jspdf": "^3.0.3",
     "jspdf-autotable": "^5.0.2",
+    "node-fetch": "^2.7.0",
     "pinia": "^3.0.3",
     "primeicons": "^7.0.0",
     "primevue": "^4.4.1",
@@ -39,5 +40,18 @@
     "vite-plugin-pwa": "^1.1.0",
     "vite-plugin-vue-devtools": "^8.0.3",
     "vue-tsc": "^3.1.1"
-  }
+  },
+  "description": "This template should help get you started developing with Vue 3 in Vite.",
+  "main": "sync.js",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Flapa-Engenharia-e-Mineracao/app-portaria-flapa.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/Flapa-Engenharia-e-Mineracao/app-portaria-flapa/issues"
+  },
+  "homepage": "https://github.com/Flapa-Engenharia-e-Mineracao/app-portaria-flapa#readme"
 }

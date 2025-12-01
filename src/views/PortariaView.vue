@@ -190,7 +190,6 @@
                     ↑ Saída Final
                   </button>
 
-                  <!-- ✅ NOVO BOTÃO: SAÍDA MANUAL -->
                   <button
                     @click="abrirModalSaidaManual(registro)"
                     class="btn-action manual"
@@ -269,13 +268,14 @@
               </div>
             </div>
 
+            <!-- ✅ BUSCA INTELIGENTE: NOME OU PLACA -->
             <div class="form-group">
               <label>Colaborador *</label>
               <div class="search-field">
                 <input
                   v-model="searchColaborador"
                   type="text"
-                  placeholder="Digite para buscar..."
+                  placeholder="🔍 Digite nome ou placa do veículo..."
                   class="form-input"
                   @input="buscarColaboradores"
                   @focus="showColaboradoresList = true"
@@ -284,25 +284,30 @@
                 
                 <div v-if="showColaboradoresList && colaboradoresFiltrados.length > 0" class="dropdown-list">
                   <div
-                    v-for="colab in colaboradoresFiltrados"
-                    :key="colab.id"
-                    @click="selecionarColaborador(colab)"
+                    v-for="item in colaboradoresFiltrados"
+                    :key="item.id"
+                    @click="selecionarColaborador(item.colaborador, item.veiculo)"
                     class="dropdown-item"
+                    :class="{ 'dropdown-item-com-veiculo': item.veiculo }"
                   >
                     <div class="dropdown-avatar">
-                      <template v-if="colab.foto_url">
+                      <template v-if="item.colaborador.foto_url">
                         <img
-                          :src="colab.foto_url"
+                          :src="item.colaborador.foto_url"
                           alt="Foto do colaborador"
                         />
                       </template>
                       <template v-else>
-                        <span>{{ getInitials(colab.nome) }}</span>
+                        <span>{{ getInitials(item.colaborador.nome) }}</span>
                       </template>
                     </div>
                     <div class="dropdown-info">
-                      <strong>{{ colab.nome }}</strong>
-                      <small>{{ colab.departamento || 'Sem departamento' }}</small>
+                      <strong>{{ item.colaborador.nome }}</strong>
+                      <small v-if="!item.veiculo">{{ item.colaborador.departamento || 'Sem departamento' }}</small>
+                      <small v-else class="veiculo-encontrado">
+                        🚗 {{ item.veiculo.placa }} - {{ item.veiculo.tipo }}
+                        <span class="badge-placa">Via Placa</span>
+                      </small>
                     </div>
                   </div>
                 </div>
@@ -326,7 +331,7 @@
                 <input
                   v-model="searchVeiculo"
                   type="text"
-                  placeholder="Digite para buscar veículo..."
+                  placeholder="🔍 Digite placa, tipo, modelo ou marca..."
                   class="form-input"
                   @input="buscarVeiculos"
                   @focus="showVeiculosList = true"
@@ -338,17 +343,28 @@
                     v-for="veiculo in veiculosFiltrados"
                     :key="veiculo.id"
                     @click="selecionarVeiculo(veiculo)"
-                    class="dropdown-item"
+                    class="dropdown-item dropdown-item-veiculo"
                   >
+                    <div class="dropdown-veiculo-icon">
+                      {{ getVeiculoIcon(veiculo.tipo) }}
+                    </div>
                     <div class="dropdown-info">
-                      <strong>{{ veiculo.tipo }} - {{ veiculo.placa }}</strong>
-                      <small>{{ veiculo.modelo }} {{ veiculo.cor }}</small>
+                      <strong>🚗 {{ veiculo.placa }} - {{ veiculo.tipo }}</strong>
+                      <small>{{ veiculo.marca }} {{ veiculo.modelo }} • {{ veiculo.cor }}</small>
                     </div>
                   </div>
                 </div>
 
-                <div v-if="formRegistro.veiculo_id" class="selected-item">
-                  <strong>{{ veiculoSelecionado?.tipo }} - {{ veiculoSelecionado?.placa }}</strong>
+                <div v-if="formRegistro.veiculo_id" class="selected-item selected-veiculo">
+                  <div class="selected-veiculo-info">
+                    <span class="veiculo-badge">
+                      {{ getVeiculoIcon(veiculoSelecionado?.tipo) }}
+                    </span>
+                    <div class="veiculo-details">
+                      <strong>{{ veiculoSelecionado?.placa }}</strong>
+                      <small>{{ veiculoSelecionado?.marca }} {{ veiculoSelecionado?.modelo }} - {{ veiculoSelecionado?.cor }}</small>
+                    </div>
+                  </div>
                   <button
                     type="button"
                     @click="removerVeiculo"
@@ -459,7 +475,6 @@
         </div>
       </div>
 
-      <!-- ✅ NOVO: MODAL SAÍDA MANUAL -->
       <ModalSaidaManual
         :is-open="showModalSaidaManual"
         :registro="registroSaidaManual"
@@ -479,10 +494,11 @@
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import AppLayout from '@/components/layout/AppLayout.vue'
+import ColaboradorSearchField from '@/components/ColaboradorSearchField.vue'
 import { supabase } from '@/config/supabase'
 import { useToast } from 'vue-toastification'
 import RelatorioModal from '@/components/modals/RelatorioModal.vue'
-import ModalSaidaManual from '@/components/modals/ModalSaidaManual.vue' // ✅ NOVO
+import ModalSaidaManual from '@/components/modals/ModalSaidaManual.vue'
 
 const toast = useToast()
 const router = useRouter()
@@ -499,9 +515,9 @@ const filterPortaria = ref('')
 const showModalRegistro = ref(false)
 const showModalDetalhes = ref(false)
 const showModalRelatorio = ref(false)
-const showModalSaidaManual = ref(false) // ✅ NOVO
+const showModalSaidaManual = ref(false)
 const registroDetalhes = ref(null)
-const registroSaidaManual = ref(null) // ✅ NOVO
+const registroSaidaManual = ref(null)
 
 const searchColaborador = ref('')
 const showColaboradoresList = ref(false)
@@ -518,7 +534,6 @@ const formRegistro = ref({
   observacao: ''
 })
 
-// ✅ VARIÁVEL PARA REALTIME
 let realtimeChannel = null
 
 const registrosAbertos = computed(() => {
@@ -569,16 +584,51 @@ const registrosFiltrados = computed(() => {
   return filtered
 })
 
+// ✅ BUSCA INTELIGENTE: NOME OU PLACA DO VEÍCULO
 const colaboradoresFiltrados = computed(() => {
-  if (!searchColaborador.value) return colaboradores.value.slice(0, 10)
+  if (!searchColaborador.value) {
+    return colaboradores.value.slice(0, 10).map(c => ({
+      id: c.id,
+      colaborador: c,
+      veiculo: null
+    }))
+  }
   
   const query = searchColaborador.value.toLowerCase()
-  return colaboradores.value
-    .filter(c =>
-      c.nome?.toLowerCase().includes(query) ||
-      c.matricula?.toLowerCase().includes(query)
-    )
-    .slice(0, 10)
+  const resultados = []
+  
+  // 1. Buscar por NOME ou MATRÍCULA do colaborador
+  const porNome = colaboradores.value.filter(c =>
+    c.nome?.toLowerCase().includes(query) ||
+    c.matricula?.toLowerCase().includes(query)
+  )
+  
+  porNome.forEach(c => {
+    resultados.push({
+      id: `colab-${c.id}`,
+      colaborador: c,
+      veiculo: null
+    })
+  })
+  
+  // 2. Buscar por PLACA do veículo
+  const porPlaca = veiculos.value.filter(v =>
+    v.placa?.toLowerCase().includes(query) ||
+    v.tipo?.toLowerCase().includes(query)
+  )
+  
+  porPlaca.forEach(v => {
+    const colaborador = colaboradores.value.find(c => c.id === v.colaborador_id)
+    if (colaborador && !resultados.some(r => r.colaborador.id === colaborador.id)) {
+      resultados.push({
+        id: `veiculo-${v.id}`,
+        colaborador: colaborador,
+        veiculo: v
+      })
+    }
+  })
+  
+  return resultados.slice(0, 10)
 })
 
 const veiculosFiltrados = computed(() => {
@@ -593,7 +643,10 @@ const veiculosFiltrados = computed(() => {
   const query = searchVeiculo.value.toLowerCase()
   return veiculosDoColab.filter(v =>
     v.placa?.toLowerCase().includes(query) ||
-    v.tipo?.toLowerCase().includes(query)
+    v.tipo?.toLowerCase().includes(query) ||
+    v.modelo?.toLowerCase().includes(query) ||
+    v.marca?.toLowerCase().includes(query) ||
+    v.cor?.toLowerCase().includes(query)
   )
 })
 
@@ -725,19 +778,17 @@ const carregarTodos = async () => {
   }
 }
 
-// ✅ CORREÇÃO: FILTRAR APENAS COLABORADORES DA MATRIZ
 const fetchColaboradores = async () => {
   try {
     const { data, error } = await supabase
       .from('colaboradores')
       .select('*')
-      .eq('filial', 'MATRIZ')  // ✅ FILTRO ADICIONADO
-      .eq('situacao', 'ATIVO')  // ✅ APENAS ATIVOS
+      .eq('filial', 'MATRIZ')
+      .eq('situacao', 'ATIVO')
       .order('nome')
 
     if (error) throw error
     colaboradores.value = data || []
-    console.log('✅ Colaboradores da MATRIZ carregados:', data?.length)
   } catch (error) {
     console.error('Erro ao carregar colaboradores:', error)
   }
@@ -768,11 +819,20 @@ const buscarVeiculos = () => {
   }
 }
 
-const selecionarColaborador = (colab) => {
+// ✅ SELEÇÃO INTELIGENTE: COM OU SEM VEÍCULO
+const selecionarColaborador = (colab, veiculo = null) => {
   colaboradorSelecionado.value = colab
   formRegistro.value.colaborador_id = colab.id
   searchColaborador.value = colab.nome
   showColaboradoresList.value = false
+  
+  // Se encontrou via placa, selecionar o veículo automaticamente
+  if (veiculo) {
+    veiculoSelecionado.value = veiculo
+    formRegistro.value.veiculo_id = veiculo.id
+    searchVeiculo.value = `${veiculo.placa} - ${veiculo.tipo}`
+    toast.success(`✅ Veículo ${veiculo.placa} selecionado automaticamente!`)
+  }
 }
 
 const removerColaborador = () => {
@@ -788,7 +848,7 @@ const removerColaborador = () => {
 const selecionarVeiculo = (veiculo) => {
   veiculoSelecionado.value = veiculo
   formRegistro.value.veiculo_id = veiculo.id
-  searchVeiculo.value = `${veiculo.tipo} - ${veiculo.placa}`
+  searchVeiculo.value = `${veiculo.placa} - ${veiculo.tipo}`
   showVeiculosList.value = false
 }
 
@@ -932,13 +992,11 @@ const verDetalhes = (registro) => {
   showModalDetalhes.value = true
 }
 
-// ✅ NOVO: ABRIR MODAL DE SAÍDA MANUAL
 const abrirModalSaidaManual = (registro) => {
   registroSaidaManual.value = registro
   showModalSaidaManual.value = true
 }
 
-// ✅ NOVO: CONFIGURAR SUPABASE REALTIME
 const setupRealtime = () => {
   realtimeChannel = supabase
     .channel('portaria-realtime')
@@ -952,10 +1010,8 @@ const setupRealtime = () => {
       (payload) => {
         console.log('🔔 Atualização em tempo real:', payload.eventType)
         
-        // Recarregar dados
         fetchRegistros()
         
-        // Notificações personalizadas
         if (payload.eventType === 'INSERT') {
           toast.success('➕ Nova entrada registrada!')
         } else if (payload.eventType === 'UPDATE') {
@@ -980,11 +1036,9 @@ onMounted(async () => {
     fetchVeiculos()
   ])
   
-  // ✅ ATIVAR REALTIME
   setupRealtime()
 })
 
-// ✅ LIMPAR REALTIME AO DESMONTAR
 onUnmounted(() => {
   if (realtimeChannel) {
     supabase.removeChannel(realtimeChannel)
@@ -1362,7 +1416,6 @@ watch([showColaboradoresList, showVeiculosList], () => {
   color: white;
 }
 
-/* ✅ NOVO: ESTILO BOTÃO MANUAL */
 .btn-action.manual {
   background: #ffeaa7;
   color: #d63031;
@@ -1608,6 +1661,7 @@ watch([showColaboradoresList, showVeiculosList], () => {
   padding: 12px 16px;
   cursor: pointer;
   border-bottom: 1px solid #ecf0f1;
+  transition: all 0.2s;
 }
 
 .dropdown-item:hover {
@@ -1616,6 +1670,106 @@ watch([showColaboradoresList, showVeiculosList], () => {
 
 .dropdown-item:last-child {
   border-bottom: none;
+}
+
+/* ✅ ESTILO ESPECIAL: ITEM ENCONTRADO POR PLACA */
+.dropdown-item-com-veiculo {
+  background: linear-gradient(90deg, #fff5e6 0%, #ffffff 100%);
+  border-left: 3px solid #f39c12;
+}
+
+.dropdown-item-com-veiculo:hover {
+  background: linear-gradient(90deg, #ffe6cc 0%, #fff5e6 100%);
+}
+
+.veiculo-encontrado {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #e67e22 !important;
+  font-weight: 600;
+}
+
+.badge-placa {
+  display: inline-block;
+  padding: 2px 8px;
+  background: #f39c12;
+  color: white;
+  border-radius: 10px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.dropdown-item-veiculo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  cursor: pointer;
+  border-bottom: 1px solid #ecf0f1;
+  transition: all 0.2s;
+}
+
+.dropdown-item-veiculo:hover {
+  background: linear-gradient(90deg, #f8f9fa 0%, #e8f4f8 100%);
+  border-left: 3px solid #f39c12;
+}
+
+.dropdown-veiculo-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #f39c12 0%, #e67e22 100%);
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  flex-shrink: 0;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.selected-veiculo {
+  background: linear-gradient(135deg, #fff5e6 0%, #ffe6cc 100%);
+  border: 2px solid #f39c12;
+}
+
+.selected-veiculo-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+}
+
+.veiculo-badge {
+  font-size: 24px;
+  width: 48px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(243, 156, 18, 0.15);
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
+.veiculo-details {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.veiculo-details strong {
+  color: #2c3e50;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.veiculo-details small {
+  color: #7f8c8d;
+  font-size: 13px;
 }
 
 .dropdown-avatar {
@@ -1808,6 +1962,18 @@ watch([showColaboradoresList, showVeiculosList], () => {
 
   .btn-action {
     width: 100%;
+  }
+  
+  .dropdown-veiculo-icon {
+    width: 36px;
+    height: 36px;
+    font-size: 18px;
+  }
+
+  .veiculo-badge {
+    width: 40px;
+    height: 40px;
+    font-size: 20px;
   }
 }
 </style>

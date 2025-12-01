@@ -314,6 +314,7 @@ const loadColaboradores = async () => {
     const { data, error } = await supabase
       .from('colaboradores')
       .select('*')
+      .eq('filial', 'MATRIZ')
       .order('nome')
 
     if (error) throw error

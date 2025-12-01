@@ -7,48 +7,32 @@
       </div>
 
       <form @submit.prevent="handleSubmit" class="modal-form">
-        <!-- Buscar Colaborador -->
-        <div class="form-group">
-          <label for="colaborador">Buscar Colaborador *</label>
-          <div class="search-wrapper">
-            <input
-              v-model="searchTerm"
-              @input="searchColaboradores"
-              type="text"
-              placeholder="Digite para buscar..."
-              class="form-control"
-              autocomplete="off"
-            />
-            
-            <!-- Dropdown de Resultados -->
-            <div v-if="showResults && filteredColaboradores.length > 0" class="search-results">
-              <div
-                v-for="colab in filteredColaboradores"
-                :key="colab.id"
-                @click="selectColaborador(colab)"
-                class="search-result-item"
-              >
-                <div class="result-info">
-                  <strong>{{ colab.nome }}</strong>
-                  <span class="result-details">{{ colab.matricula }} - {{ colab.departamento }}</span>
-                </div>
-              </div>
-            </div>
+        <!-- ✅ COMPONENTE REUTILIZÁVEL COM BUSCA POR PLACA -->
+        <ColaboradorSearchField
+          v-model="formData.colaborador_id"
+          label="Buscar Colaborador"
+          placeholder="Digite nome, matrícula ou placa do veículo..."
+          :required="true"
+          :show-preview="false"
+          :show-empresa="false"
+          :show-filial="false"
+          :show-situacao="false"
+          :load-vehicles="true"
+          @change="onColaboradorChange"
+        />
 
-            <!-- Mensagem quando não encontra -->
-            <div v-if="showResults && searchTerm && filteredColaboradores.length === 0" class="no-results">
-              Nenhum colaborador encontrado na filial MATRIZ
-            </div>
-          </div>
-
-          <!-- Colaborador Selecionado -->
-          <div v-if="selectedColaborador" class="selected-item">
-            <span>{{ selectedColaborador.nome }}</span>
-            <button type="button" @click="clearSelection" class="clear-btn">×</button>
-          </div>
+        <!-- ✅ SELECT DE VEÍCULO (se tiver mais de 1) -->
+        <div v-if="colaboradorSelecionado && colaboradorSelecionado.veiculos && colaboradorSelecionado.veiculos.length > 1" class="form-group">
+          <label for="veiculo">Veículo Utilizado (opcional)</label>
+          <select v-model="formData.veiculo_id" class="form-control">
+            <option value="">Não especificar</option>
+            <option v-for="veiculo in colaboradorSelecionado.veiculos" :key="veiculo.id" :value="veiculo.id">
+              {{ veiculo.placa }} - {{ veiculo.tipo }} {{ veiculo.modelo }} ({{ veiculo.cor }})
+            </option>
+          </select>
         </div>
 
-        <!-- Portaria -->
+        <!-- Portaria e Data -->
         <div class="form-row">
           <div class="form-group">
             <label for="portaria">Portaria *</label>
@@ -59,7 +43,6 @@
             </select>
           </div>
 
-          <!-- Data de Entrada -->
           <div class="form-group">
             <label for="dataEntrada">Data de Entrada *</label>
             <input
@@ -109,8 +92,9 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, watch, onMounted } from 'vue'
+import { ref, reactive, watch } from 'vue'
 import { supabase } from '@/config/supabase'
+import ColaboradorSearchField from '@/components/ColaboradorSearchField.vue'
 
 const props = defineProps({
   isOpen: Boolean
@@ -119,69 +103,36 @@ const props = defineProps({
 const emit = defineEmits(['close', 'registered'])
 
 // Estados
-const searchTerm = ref('')
-const colaboradores = ref([])
-const selectedColaborador = ref(null)
-const showResults = ref(false)
 const loading = ref(false)
+const colaboradorSelecionado = ref(null)
 
 // Dados do formulário
 const formData = reactive({
+  colaborador_id: null,
+  veiculo_id: '',
   portaria: '',
   dataEntrada: new Date().toISOString().split('T')[0],
   horaEntrada: new Date().toTimeString().slice(0, 5),
   observacao: ''
 })
 
-// Computed
-const filteredColaboradores = computed(() => {
-  if (!searchTerm.value) return []
+// ✅ Quando selecionar colaborador
+const onColaboradorChange = (colaborador) => {
+  colaboradorSelecionado.value = colaborador
   
-  const term = searchTerm.value.toLowerCase()
-  return colaboradores.value.filter(colab => 
-    colab.nome.toLowerCase().includes(term) ||
-    colab.matricula?.toLowerCase().includes(term) ||
-    colab.departamento?.toLowerCase().includes(term)
-  )
-})
-
-// Métodos
-const loadColaboradores = async () => {
-  try {
-    const { data, error } = await supabase
-      .from('colaboradores')
-      .select('*')
-      .eq('situacao', 'Ativo')
-      .eq('filial', 'MATRIZ')  // ✅ FILTRO ADICIONADO AQUI
-      .order('nome')
-
-    if (error) throw error
-    
-    colaboradores.value = data || []
-    console.log('Colaboradores da MATRIZ carregados:', data?.length)
-  } catch (error) {
-    console.error('Erro ao carregar colaboradores:', error)
-    alert('Erro ao carregar colaboradores')
+  console.log('✅ Colaborador selecionado:', colaborador)
+  
+  // Se tiver só 1 veículo, seleciona automaticamente
+  if (colaborador?.veiculos && colaborador.veiculos.length === 1) {
+    formData.veiculo_id = colaborador.veiculos[0].id
+    console.log('🚗 Veículo selecionado automaticamente:', colaborador.veiculos[0].placa)
+  } else {
+    formData.veiculo_id = ''
   }
 }
 
-const searchColaboradores = () => {
-  showResults.value = searchTerm.value.length > 0
-}
-
-const selectColaborador = (colab) => {
-  selectedColaborador.value = colab
-  searchTerm.value = colab.nome
-  showResults.value = false
-}
-
-const clearSelection = () => {
-  selectedColaborador.value = null
-  searchTerm.value = ''
-}
-
 const handleSubmit = async () => {
-  if (!selectedColaborador.value) {
+  if (!formData.colaborador_id) {
     alert('Por favor, selecione um colaborador')
     return
   }
@@ -196,23 +147,24 @@ const handleSubmit = async () => {
       .from('registros_portaria')
       .insert([
         {
-          colaborador_id: selectedColaborador.value.id,
+          colaborador_id: formData.colaborador_id,
+          veiculo_id: formData.veiculo_id || null,
           portaria: formData.portaria,
           entrada: entrada.toISOString(),
           observacao: formData.observacao || null,
-          criado_por: 'Sistema' // Aqui você pode pegar o usuário logado
+          criado_por: 'Sistema'
         }
       ])
       .select()
 
     if (error) throw error
 
-    alert('Entrada registrada com sucesso!')
+    alert('✅ Entrada registrada com sucesso!')
     emit('registered', data)
     resetForm()
     closeModal()
   } catch (error) {
-    console.error('Erro ao registrar entrada:', error)
+    console.error('❌ Erro ao registrar entrada:', error)
     alert('Erro ao registrar entrada: ' + error.message)
   } finally {
     loading.value = false
@@ -220,12 +172,13 @@ const handleSubmit = async () => {
 }
 
 const resetForm = () => {
-  selectedColaborador.value = null
-  searchTerm.value = ''
+  formData.colaborador_id = null
+  formData.veiculo_id = ''
   formData.portaria = ''
   formData.dataEntrada = new Date().toISOString().split('T')[0]
   formData.horaEntrada = new Date().toTimeString().slice(0, 5)
   formData.observacao = ''
+  colaboradorSelecionado.value = null
 }
 
 const closeModal = () => {
@@ -233,15 +186,10 @@ const closeModal = () => {
   emit('close')
 }
 
-// Lifecycle
-onMounted(() => {
-  loadColaboradores()
-})
-
 // Watchers
 watch(() => props.isOpen, (newVal) => {
-  if (newVal) {
-    loadColaboradores()
+  if (!newVal) {
+    resetForm()
   }
 })
 </script>
@@ -319,7 +267,7 @@ watch(() => props.isOpen, (newVal) => {
   gap: 16px;
 }
 
-label {
+.form-group label {
   font-weight: 500;
   color: #333;
   font-size: 14px;
@@ -336,83 +284,6 @@ label {
 .form-control:focus {
   outline: none;
   border-color: #4CAF50;
-}
-
-.search-wrapper {
-  position: relative;
-}
-
-.search-results {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  right: 0;
-  background: white;
-  border: 1px solid #ddd;
-  border-top: none;
-  border-radius: 0 0 6px 6px;
-  max-height: 200px;
-  overflow-y: auto;
-  z-index: 10;
-  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
-}
-
-.search-result-item {
-  padding: 12px;
-  cursor: pointer;
-  border-bottom: 1px solid #f0f0f0;
-  transition: background-color 0.2s;
-}
-
-.search-result-item:hover {
-  background-color: #f5f5f5;
-}
-
-.search-result-item:last-child {
-  border-bottom: none;
-}
-
-.result-info {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.result-details {
-  font-size: 12px;
-  color: #666;
-}
-
-.no-results {
-  padding: 12px;
-  text-align: center;
-  color: #666;
-  font-size: 14px;
-}
-
-.selected-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 12px;
-  background-color: #e8f5e9;
-  border-radius: 6px;
-  margin-top: 8px;
-}
-
-.clear-btn {
-  background: none;
-  border: none;
-  font-size: 20px;
-  cursor: pointer;
-  color: #666;
-  padding: 0;
-  width: 24px;
-  height: 24px;
-}
-
-.clear-btn:hover {
-  color: #333;
 }
 
 textarea.form-control {
